@@ -1,0 +1,35 @@
+name: PsyPhase Mac
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Trova il progetto
+        run: |
+          DIR=$(grep -rl --include=CMakeLists.txt "project(PsyPhase" . | head -1 | xargs dirname)
+          test -n "$DIR" || { echo "Manca CMakeLists.txt di PsyPhase"; exit 1; }
+          echo "DIR=$DIR" >> "$GITHUB_ENV"
+
+      - name: Compila (Apple Silicon + Intel)
+        run: |
+          cmake -S "$DIR" -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
+          cmake --build build --target PsyPhase_VST3 --parallel 4
+
+      - name: Firma e impacchetta
+        run: |
+          P=$(find build -name "PsyPhase.vst3" -type d | head -1)
+          codesign --force --deep --sign - "$P"
+          lipo -info "$P/Contents/MacOS/PsyPhase"
+          ditto -c -k --keepParent "$P" PsyPhase-mac.zip
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: PsyPhase-mac
+          path: PsyPhase-mac.zip
